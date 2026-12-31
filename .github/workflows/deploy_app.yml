@@ -3,8 +3,9 @@ name: Deploy App to HF Space
 on:
   push:
     paths:
-      - "app/app.py"
+      - "app/**"
       - "common/**"
+      - "hf_assets/**"
     branches:
       - main
 
@@ -23,8 +24,10 @@ jobs:
       - name: Install huggingface_hub
         run: pip install huggingface_hub
 
-      - name: Push app + common to HF Space
+      - name: Push app to HF Space, READMEs to the model and dataset repos
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_USERNAME: ${{ secrets.HF_USERNAME }}
-        run: python scripts/push_app_to_space.py
+        run: |
+          python scripts/push_app_to_space.py
+          python scripts/push_hf_readmes.py

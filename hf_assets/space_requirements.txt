@@ -1,0 +1,14 @@
+# Exact pins: every rebuild must produce the same environment.
+# streamlit is set by sdk_version in README.md; 1.32.0 needs numpy<2,
+# and newer pyarrow releases need numpy>=2, so these move together.
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn==1.7.2
+lightgbm==4.6.0
+joblib==1.5.3
+huggingface_hub==2.9.0
+datasets==5.2.0
+requests==2.34.2
+pyarrow==24.0.0
+category_encoders==2.8.1
+scipy==1.15.3
