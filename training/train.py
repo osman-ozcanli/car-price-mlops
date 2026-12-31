@@ -10,7 +10,8 @@ import os
 import sys
 
 import pandas as pd
-from datasets import load_dataset
+from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -22,6 +23,7 @@ from training.drift import detect_drift  # noqa: E402
 ORIGINAL_DATA_PATH = os.path.join(os.path.dirname(__file__), "original_data.parquet")
 _HF_USERNAME = os.environ.get("HF_USERNAME", "Osman-Ozcanli")
 FEEDBACK_REPO_ID = f"{_HF_USERNAME}/car_price_prediction_feedback"
+APPROVED_FILE = "approved.parquet"
 
 REQUIRED_COLS = [
     "make", "model", "trim", "body", "transmission", "state",
@@ -31,17 +33,17 @@ REQUIRED_COLS = [
 
 
 def load_feedback() -> pd.DataFrame:
-    print("[train] Fetching feedback dataset from HuggingFace...")
+    """Approved feedback only. ``pending/`` is never read here."""
+    print("[train] Fetching approved feedback from HuggingFace...")
     try:
-        dataset = load_dataset(FEEDBACK_REPO_ID, split="train")
-        df = dataset.to_pandas()
-        print(f"[train] Loaded {len(df)} feedback rows.")
-        return df
-    except Exception as e:
-        if "EmptyDatasetError" in type(e).__name__ or "doesn't contain any data files" in str(e):
-            print("[train] Feedback dataset is empty. Skipping pipeline.")
-            return pd.DataFrame()
-        raise
+        path = hf_hub_download(FEEDBACK_REPO_ID, APPROVED_FILE, repo_type="dataset",
+                               token=os.environ.get("HF_TOKEN"))
+    except EntryNotFoundError:
+        print("[train] No feedback has been approved yet.")
+        return pd.DataFrame()
+    df = pd.read_parquet(path)
+    print(f"[train] Loaded {len(df)} approved feedback rows.")
+    return df
 
 
 def main() -> None:

@@ -25,20 +25,12 @@ MARKET_PRICE_MEDIAN = 12_200
 MARKET_PRICE_STD = 9_320
 MARKET_SIGMA_MULTIPLIER = 3  # flags prices outside median ± 3σ (~$40K upper)
 
-# Retraining trigger thresholds.
-# Demo mode: small threshold so the loop is observable end-to-end during testing.
-# Production mode: statistically meaningful batch.
-THRESHOLD_DEMO = 10
-THRESHOLD_PROD = 100
-THRESHOLD = THRESHOLD_DEMO  # active threshold; flip to THRESHOLD_PROD for production
-
 # HuggingFace repos.
 HF_USERNAME = "Osman-Ozcanli"
 MODEL_REPO = f"{HF_USERNAME}/car_price_prediction"
 DATASET_REPO = f"{HF_USERNAME}/car_price_prediction_feedback"
 SPACE_REPO = f"{HF_USERNAME}/car_price_prediction_space"
 
-# GitHub Actions trigger.
+# Source repo, linked from the app.
 GITHUB_OWNER = "Osman-Ozcanli"
 GITHUB_REPO = "car-price-mlops"
-GITHUB_WORKFLOW = "retrain.yml"

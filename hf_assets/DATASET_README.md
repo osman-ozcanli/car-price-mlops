@@ -34,7 +34,10 @@ The full pipeline lives at
      `[0.5, 2.0]` AND absolute deviation must be `≤ $15,000`.
    - **Layer 3 — meta-auditor:** if any layer rejects, the row is dropped
      with a structured reason code; only accepted rows reach this dataset.
-4. Accepted row is appended to `feedback.parquet` here.
+4. The row is stored as its own file: `pending/<date>/<time>-<id>.json`.
+5. A person reviews it. Only rows in `approved.parquet` are used for training.
+
+`feedback.parquet` holds submissions from before this process. They count as pending.
 
 ## Schema
 
@@ -53,15 +56,16 @@ The full pipeline lives at
 | `seller` | str | Always `"unknown"` — kept for backwards compatibility, dropped during preprocessing |
 | `sellingprice` | int | User-entered actual sale price, in dollars of the day it was entered |
 | `model_version` | str | `v_current` or `v_previous` — A/B label assigned per session |
+| `session_id` | str | Random ID of the browser session, to group submissions; older rows do not have it |
 | `timestamp` | str | ISO-8601 UTC submission time |
 | `flagged`, `flag_reason` | bool, str | Marks unusual prices (more than 3σ from the median); older rows may not have it |
 
 ## How retraining uses this data
 
-Every training run (Sunday cron OR threshold-triggered) reads this dataset
-in full, concatenates it with the immutable `original_data.parquet` (552K
-auction records), and trains a candidate model. Past feedback is **never
-discarded** — the dataset grows monotonically.
+Every training run (Sunday cron or manual) reads `approved.parquet`,
+concatenates it with the immutable `original_data.parquet` (552K
+auction records), and trains a candidate model. The app only
+adds files; it never changes or deletes earlier feedback.
 
 A candidate is deployed only if its RMSE beats the currently active model on
 a shared validation slice (`agents/performance_agent.py`).

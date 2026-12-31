@@ -4,7 +4,6 @@ import re
 from pathlib import Path
 
 import huggingface_hub
-import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -88,14 +87,14 @@ def test_accepted_feedback_is_saved_with_the_car_on_screen(app, monkeypatch):
             pass
 
         def upload_file(self, path_or_fileobj, **_):
-            saved.append(pd.read_parquet(path_or_fileobj))
+            saved.append(json.loads(path_or_fileobj))
 
     monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
     _estimate(app)
     next(b for b in app.button if b.label == "Yes, share it").click().run()
     app.button[-1].click().run()  # submit the suggested price unchanged
     assert not app.exception and not app.error
-    row = saved[0].iloc[0]
+    row = saved[0]
     assert (row["model"], row["body"], row["condition"]) == ("altima", "Sedan", 3.0)
     assert row["sellingprice"] == int(app.session_state["last_prediction"])
 
