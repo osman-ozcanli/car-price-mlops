@@ -15,7 +15,8 @@ see [assumptions](#assumptions-we-build-on) and [known limitations](#known-limit
 
 Six questions (make, model, trim, age, mileage, condition) give a price and a
 measured price range. State, colors and transmission are optional. If you know
-the real sale price, you can submit it; accepted prices go into retraining.
+the real sale price, you can submit it. A person approves every price before the
+model can learn from it.
 
 ---
 
@@ -26,10 +27,11 @@ flowchart TD
     User([User]) -->|specs| App[Streamlit App<br/>HF Space]
     App -->|prediction| User
     User -->|actual price| Validator[3-layer validator<br/>schema · ratio · meta]
-    Validator -->|accept| Dataset[(HF Dataset<br/>feedback.parquet)]
+    Validator -->|accept| Pending[(HF Dataset<br/>pending/)]
+    Pending -->|a person approves| Dataset[(HF Dataset<br/>approved.parquet)]
     Validator -->|reject| User
 
-    Dataset -->|threshold or weekly cron| GHA[GitHub Actions<br/>retrain.yml]
+    Dataset -->|weekly cron| GHA[GitHub Actions<br/>retrain.yml]
     GHA --> A1[Agent 1<br/>Data Quality]
     A1 --> Drift[Drift detection<br/>KS-test, log-only]
     Drift --> A2[Agent 2<br/>Train + RMSE compare]
@@ -79,6 +81,7 @@ These are choices, not facts. We state them so you can disagree with them.
 | Publishing that fix took the demo down for about 15 minutes: the Space's requirements were not pinned, and a new `pyarrow` needed a newer NumPy. | Every version is pinned, the file lives in this repo, and a test refuses unpinned packages. |
 | The daily ping said the Space was healthy the whole time. | "The page responds" is not "the product works". |
 | The weekly retraining did not run between 5 July and 27 December 2026, most likely because GitHub pauses schedules in repos without recent activity. | Check that a schedule really runs, not only that it is configured. |
+| One failed read while saving feedback could have replaced all earlier feedback with a single row, and ten submissions from anyone could start a training run. | Visitors can only add files. A person approves, and only then the model may learn. |
 | This README claimed version tags, a public dataset and other things that were not true. | Documentation is checked against the running system. |
 
 ---
@@ -90,9 +93,11 @@ one closes the loop:
 
 - **Feedback → validation → dataset:** every user submission is checked by a
   three-layer deterministic guard ([`common/validation.py`](common/validation.py)).
-  Clearly wrong prices are stopped before training.
-- **Threshold trigger + weekly cron:** retraining is set up to fire on every Nth
-  feedback row and every Sunday.
+  Clearly wrong prices are stopped at the door.
+- **Quarantine:** what passes is stored as a separate file under `pending/`.
+  Training reads only approved feedback, so nobody can poison the model by
+  sending many plausible but false prices.
+- **Weekly cron:** retraining is set up to run every Sunday. Visitors cannot start it.
 - **Deploy gate:** a new model is published only if its RMSE beats the current
   model's on the same validation slice (with the bias described above).
 - **Previous version kept:** every deploy saves the outgoing model together with
@@ -174,12 +179,8 @@ gh workflow run retrain.yml
 
 | Trigger | When | Mechanism |
 |---|---|---|
-| Threshold | Every `THRESHOLD` accepted feedback rows | `app.py` dispatches `retrain.yml` via the GitHub API |
 | Weekly | Sunday 02:00 UTC (did not run July–December 2026, see above) | `retrain.yml` cron |
 | Manual | On demand | `gh workflow run retrain.yml` or UI |
-
-`THRESHOLD = 10` while in demo mode. Flip to `100` (constants.py) for
-production-pace retraining.
 
 ---
 
@@ -245,6 +246,4 @@ HF_USERNAME    Osman-Ozcanli
 **HuggingFace Space Secrets** (used by app.py at runtime):
 ```
 HF_TOKEN       Write the feedback dataset
-GITHUB_TOKEN   External PAT with workflow:write scope. NOT the auto-issued
-               Actions token — that one cannot dispatch other workflows.
 ```

@@ -28,8 +28,8 @@ code, agents, retraining pipeline, and CI live at
 3. If you know the **actual** sale price, you can submit it.
    Three deterministic validation layers check the submission before it
    enters the feedback dataset.
-4. When enough feedback has been collected, GitHub Actions trains a new model and
-   publishes it only if it beats the current one.
+4. A person approves feedback before it can be used. GitHub Actions trains a new
+   model every week and publishes it only if it beats the current one.
 
 ## What this Space is not
 
@@ -53,8 +53,9 @@ All assumptions, open problems and past mistakes are listed in the
 
 Feedback you submit is stored in a private HF dataset and used to retrain the
 model. It holds the vehicle attributes you entered (including the state), the sale
-price, a UTC timestamp, which model version answered, and an automatic
-unusual-price flag. No name, account or address is stored.
+price, a UTC timestamp, which model version answered, an automatic unusual-price
+flag, and a random ID for the browser session, so that many submissions from one
+visit can be reviewed together. No name, account or address is stored.
 
 ## Links
 

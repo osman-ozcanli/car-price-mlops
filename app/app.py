@@ -11,7 +11,7 @@ import json
 import os
 import random
 import sys
-import tempfile
+import uuid
 from datetime import datetime, timezone
 
 import joblib
@@ -31,12 +31,10 @@ from common.constants import (  # noqa: E402
     DATASET_REPO,
     GITHUB_OWNER,
     GITHUB_REPO,
-    GITHUB_WORKFLOW,
     INFLATION_MULTIPLIER,
     MODEL_REPO,
     PRICE_MAX,
     PRICE_MIN,
-    THRESHOLD,
 )
 from common.form import (  # noqa: E402
     CONDITION_LABELS,
@@ -52,8 +50,6 @@ from common.form import (  # noqa: E402
 )
 from common.transformers import AddInteractions  # noqa: E402
 from common.validation import validate_feedback  # noqa: E402
-
-FEEDBACK_FILE = "feedback.parquet"
 
 # ── Page config ──────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -132,51 +128,27 @@ def predict(input_dict: dict, artifacts: dict, model_version: str = "v_current")
 
 
 # ── Feedback persistence ─────────────────────────────────────────────────────
-def save_feedback(row: dict) -> int:
-    token = os.environ.get("HF_TOKEN")
-    api = HfApi(token=token)
-    try:
-        path = hf_hub_download(
-            repo_id=DATASET_REPO, filename=FEEDBACK_FILE,
-            repo_type="dataset", token=token,
-        )
-        df_existing = pd.read_parquet(path)
-    except Exception:
-        df_existing = pd.DataFrame()
+def save_feedback(row: dict) -> None:
+    """Store one submission as its own file, waiting for a person to approve it.
 
-    df_new = pd.concat([df_existing, pd.DataFrame([row])], ignore_index=True)
-    tmp_path = os.path.join(tempfile.gettempdir(), FEEDBACK_FILE)
-    df_new.to_parquet(tmp_path, index=False)
-    api.upload_file(
-        path_or_fileobj=tmp_path,
-        path_in_repo=FEEDBACK_FILE,
+    Nothing is read or rewritten, so a failed request or two visitors at once can
+    never damage earlier feedback. Training reads only ``approved.parquet``.
+    """
+    now = datetime.now(timezone.utc)
+    HfApi(token=os.environ.get("HF_TOKEN")).upload_file(
+        path_or_fileobj=json.dumps(row).encode("utf-8"),
+        path_in_repo=f"pending/{now:%Y-%m-%d}/{now:%H%M%S}-{uuid.uuid4().hex[:12]}.json",
         repo_id=DATASET_REPO,
         repo_type="dataset",
-        token=token,
-    )
-    return len(df_new)
-
-
-def trigger_retraining_workflow() -> None:
-    """Fire-and-forget dispatch of the GitHub Actions retraining workflow."""
-    import requests
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        return
-    url = (f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}"
-           f"/actions/workflows/{GITHUB_WORKFLOW}/dispatches")
-    requests.post(
-        url,
-        headers={"Authorization": f"token {token}",
-                 "Accept": "application/vnd.github.v3+json"},
-        json={"ref": "main"},
-        timeout=10,
+        commit_message="feedback: one submission waiting for review",
     )
 
 
 # ── A/B assignment (per session) ─────────────────────────────────────────────
 if "model_version" not in st.session_state:
     st.session_state.model_version = random.choice(["v_current", "v_previous"])
+    # Random, not tied to a person: lets the reviewer group a flood of submissions.
+    st.session_state.session_id = uuid.uuid4().hex
 
 
 # ── UI ───────────────────────────────────────────────────────────────────────
@@ -314,6 +286,7 @@ if st.session_state.get("show_feedback_form") and not st.session_state.get("feed
                     # model_version is recorded for downstream A/B analysis but
                     # not surfaced to the user — keeps internal state private.
                     "model_version": st.session_state["model_version"],
+                    "session_id": st.session_state["session_id"],
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                     # Layer 2.5: soft market-range flag. Does not reject but
                     # marks rows outside median±3σ for optional filtering at retraining.
@@ -321,15 +294,11 @@ if st.session_state.get("show_feedback_form") and not st.session_state.get("feed
                     "flag_reason": result.flag_reason,
                 }
                 try:
-                    total_new = save_feedback(row)
-                    st.success("Thanks! Your feedback was recorded.")
+                    save_feedback(row)
+                    st.success("Thanks! A person checks every price before the model "
+                               "learns from it.")
                     st.session_state["feedback_given"] = True
                     st.session_state["show_feedback_form"] = False
-                    # Trigger retraining silently every THRESHOLD-th feedback.
-                    # No user-facing message — internal pipeline state must not
-                    # leak into the UI.
-                    if total_new >= THRESHOLD and total_new % THRESHOLD == 0:
-                        trigger_retraining_workflow()
                 except Exception as e:
                     st.error(f"Failed to save feedback: {e}")
 

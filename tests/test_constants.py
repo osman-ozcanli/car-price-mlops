@@ -13,11 +13,6 @@ def test_price_range_sane():
     assert c.PRICE_MAX <= 100_000
 
 
-def test_threshold_demo_smaller_than_prod():
-    assert c.THRESHOLD_DEMO < c.THRESHOLD_PROD
-    assert c.THRESHOLD in (c.THRESHOLD_DEMO, c.THRESHOLD_PROD)
-
-
 def test_inflation_multiplier_in_plausible_range():
     # 2015 → 2026 cumulative US CPI is roughly 30–40%. Anything outside
     # 1.2–1.6 means the constant drifted unintentionally.

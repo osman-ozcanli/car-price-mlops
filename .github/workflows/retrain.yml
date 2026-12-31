@@ -3,7 +3,7 @@ name: Retrain Pipeline
 on:
   schedule:
     - cron: "0 2 * * 0"   # Every Sunday 02:00 UTC
-  workflow_dispatch:        # Manual + threshold-driven dispatch from app.py
+  workflow_dispatch:        # Manual only; visitors cannot start a run
 
 jobs:
   retrain:
