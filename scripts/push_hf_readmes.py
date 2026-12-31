@@ -1,10 +1,10 @@
-"""Upload the HF Model / Dataset / Space README files from hf_assets/.
+"""Upload the HF Model and Dataset README files from hf_assets/.
 
 Usage: ``python scripts/push_hf_readmes.py``
 Required env: ``HF_TOKEN`` (write scope), ``HF_USERNAME`` (default: Osman-Ozcanli).
 
-Run-once helper: HF READMEs rarely change, so this script is invoked manually
-after edits in ``hf_assets/`` rather than wired to a workflow.
+Runs in deploy_app.yml, so the HF pages can never drift from this repo. The
+Space README is published by push_app_to_space.py together with the app.
 """
 import os
 
@@ -22,7 +22,6 @@ ASSETS = os.path.join(ROOT, "hf_assets")
 TARGETS = [
     ("MODEL_README.md", f"{HF_USERNAME}/car_price_prediction", "model"),
     ("DATASET_README.md", f"{HF_USERNAME}/car_price_prediction_feedback", "dataset"),
-    ("SPACE_README.md", f"{HF_USERNAME}/car_price_prediction_space", "space"),
 ]
 
 api = HfApi(token=HF_TOKEN)

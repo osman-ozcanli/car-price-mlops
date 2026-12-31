@@ -70,7 +70,7 @@ def hub(tmp_path, monkeypatch):
 def _click_estimate(monkeypatch, arm):
     monkeypatch.setattr(random, "choice", lambda _: arm)
     at = AppTest.from_file(str(APP), default_timeout=30).run()
-    at.button[0].click().run()
+    next(b for b in at.button if "Estimate price" in b.label).click().run()
     assert not at.exception, at.exception[0].message
     price = at.session_state["last_prediction"] / INFLATION_MULTIPLIER
     return price, at.session_state["model_version"]

@@ -17,7 +17,7 @@ Validated user-submitted sale prices for the
 [`Osman-Ozcanli/car_price_prediction`](https://huggingface.co/Osman-Ozcanli/car_price_prediction)
 model. This dataset is the input side of an MLOps feedback loop: every row
 here was accepted by a three-layer deterministic validator before being
-written.
+written. The dataset is private.
 
 The full pipeline lives at
 [`Osman-Ozcanli/car-price-mlops`](https://github.com/Osman-Ozcanli/car-price-mlops).
@@ -26,8 +26,7 @@ The full pipeline lives at
 
 1. User loads the [HF Space](https://huggingface.co/spaces/Osman-Ozcanli/car_price_prediction_space)
    and requests a price estimate.
-2. User clicks "Yes" on the "was this useful?" prompt and enters the actual
-   sale price.
+2. User answers "Yes, share it" to "Do you know the real sale price?" and enters it.
 3. The submission passes through three deterministic validation layers
    (`common/validation.py` in the source repo):
    - **Layer 1 — schema/range:** `$500 ≤ price ≤ $78,000`, `odometer ≤ 300,000`.
@@ -44,17 +43,18 @@ The full pipeline lives at
 | `make` | str | UI selectbox |
 | `model` | str | UI selectbox (filtered by make) |
 | `trim` | str | UI selectbox (filtered by make + model) |
-| `body` | str | UI selectbox |
+| `body` | str | Set by the app from make, model and trim (older rows: chosen by the user) |
 | `transmission` | str | UI selectbox |
 | `state` | str | UI selectbox (US state, lowercase) |
 | `color`, `interior` | str | UI selectbox |
 | `age` | int | UI numeric input (years) |
 | `odometer` | int | UI numeric input (miles) |
-| `condition` | float | UI slider (1.0–5.0, step 0.1) |
+| `condition` | float | UI slider, whole numbers 1–5 (older rows: steps of 0.1) |
 | `seller` | str | Always `"unknown"` — kept for backwards compatibility, dropped during preprocessing |
-| `sellingprice` | int | User-entered actual sale price ($) |
+| `sellingprice` | int | User-entered actual sale price, in dollars of the day it was entered |
 | `model_version` | str | `v_current` or `v_previous` — A/B label assigned per session |
 | `timestamp` | str | ISO-8601 UTC submission time |
+| `flagged`, `flag_reason` | bool, str | Marks unusual prices (more than 3σ from the median); older rows may not have it |
 
 ## How retraining uses this data
 
@@ -65,6 +65,9 @@ discarded** — the dataset grows monotonically.
 
 A candidate is deployed only if its RMSE beats the currently active model on
 a shared validation slice (`agents/performance_agent.py`).
+
+**Open problem:** these prices are in today's dollars and the auction records in 2015
+dollars. They are not converted before training yet.
 
 ## Validation rules in code
 
