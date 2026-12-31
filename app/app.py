@@ -87,13 +87,15 @@ def load_models():
         path = hf_hub_download(repo_id=MODEL_REPO, filename=fname)
         loaded[fname] = joblib.load(path)
 
+    # A model only works with the preprocessor it was trained on, so the previous
+    # version is loaded as a pair or not at all. (Pickles: our own repo only.)
     try:
-        prev_path = hf_hub_download(repo_id=MODEL_REPO, filename="lgbm_tuned_prev.pkl")
-        loaded["lgbm_tuned_prev.pkl"] = joblib.load(prev_path)
-    except Exception:
-        # First deploy or prev artifact missing — fall back to current. The
-        # session_state still records the assigned label for honest A/B logging.
-        loaded["lgbm_tuned_prev.pkl"] = loaded["lgbm_tuned.pkl"]
+        loaded.update({
+            fname: joblib.load(hf_hub_download(repo_id=MODEL_REPO, filename=fname))
+            for fname in ("lgbm_tuned_prev.pkl", "preprocessor_prev.pkl")
+        })
+    except Exception as exc:
+        print(f"[app] Previous model pair unavailable, A/B disabled: {exc}")
     return loaded
 
 
@@ -101,9 +103,9 @@ def load_models():
 def predict(input_dict: dict, artifacts: dict, model_version: str = "v_current") -> float:
     df_input = pd.DataFrame([input_dict])
     interact = AddInteractions()
-    preproc = artifacts["preprocessor.pkl"]
-    model_key = "lgbm_tuned_prev.pkl" if model_version == "v_previous" else "lgbm_tuned.pkl"
-    model = artifacts[model_key]
+    suffix = "_prev" if model_version == "v_previous" else ""
+    preproc = artifacts[f"preprocessor{suffix}.pkl"]
+    model = artifacts[f"lgbm_tuned{suffix}.pkl"]
     pt = artifacts["power_transformer.pkl"]
 
     X_inter = interact.transform(df_input)
@@ -177,6 +179,10 @@ except Exception as exc:
     )
     st.caption(f"Technical detail: `{type(exc).__name__}: {exc}`")
     st.stop()
+
+# No previous pair to test against: log feedback under the model that really ran.
+if "preprocessor_prev.pkl" not in artifacts:
+    st.session_state.model_version = "v_current"
 
 st.divider()
 
