@@ -2,8 +2,8 @@
 
 Conditionally publishes a candidate model to HuggingFace. Uploads only the
 artifacts that actually changed (model + preprocessor + meta). Saves the
-previous active model as ``lgbm_tuned_prev.pkl`` for A/B labelling and as a
-rollback target.
+previous active model and its preprocessor as ``lgbm_tuned_prev.pkl`` and
+``preprocessor_prev.pkl`` for A/B testing and as a rollback target.
 
 ``interactions.pkl`` is intentionally not uploaded — ``AddInteractions`` is
 stateless and constructed fresh at inference time.
@@ -15,7 +15,7 @@ import tempfile
 from datetime import datetime, timezone
 
 import joblib
-from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
 
 # AddInteractions is imported here so any joblib-pickled artifact passed in
 # from performance_agent can resolve the class via this module path.
@@ -88,18 +88,22 @@ def run(new_model, new_preprocessor, new_interactions, new_pt,
 
     api = HfApi(token=hf_token)
 
-    # Snapshot the currently active model as the previous version for A/B
-    # labelling and rollback. Skipped on the very first deploy.
+    # Snapshot the active model WITH its preprocessor for A/B and rollback. One
+    # commit, so the pair can never go out of sync. Skipped on the first deploy.
     try:
-        current_path = hf_hub_download(repo_id=HF_REPO_ID, filename="lgbm_tuned.pkl")
-        api.upload_file(
-            path_or_fileobj=current_path,
-            path_in_repo="lgbm_tuned_prev.pkl",
+        api.create_commit(
             repo_id=HF_REPO_ID,
             repo_type="model",
-            commit_message=f"snapshot prev model (before {version_tag})",
+            operations=[
+                CommitOperationAdd(
+                    path_in_repo=f"{stem}_prev.pkl",
+                    path_or_fileobj=hf_hub_download(repo_id=HF_REPO_ID, filename=f"{stem}.pkl"),
+                )
+                for stem in ("lgbm_tuned", "preprocessor")
+            ],
+            commit_message=f"snapshot prev model + preprocessor (before {version_tag})",
         )
-        logger.info("Previous model snapshotted as lgbm_tuned_prev.pkl.")
+        logger.info("Previous model + preprocessor snapshotted as *_prev.pkl.")
     except Exception as e:
         logger.warning(f"Could not snapshot previous model (likely first deploy): {e}")
 
